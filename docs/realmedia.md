@@ -1,6 +1,6 @@
 # RM/RMVB 实验版
 
-基于 Media3 1.8.0、FFmpeg 6.0，保留 Android API 21 最低版本。
+基于 Media3 1.8.0、FFmpeg 9.0.1，保留 Android API 21 最低版本。
 
 ## 接入
 
@@ -76,7 +76,7 @@ ANDROID_HOME=/path/to/Android/Sdk ./gradlew :media3ext:testDebugUnitTest \
 ```
 
 需要 JDK 17、C++ 编译器、make、curl、tar、ffmpeg，以及首次下载测试依赖所需网络。
-测试独立编译同版本 FFmpeg 6.0，加载实际 Extractor、JNI 解封装和音视频解码代码。
+测试独立编译同版本 FFmpeg 9.0.1，加载实际 Extractor、JNI 解封装和音视频解码代码。
 Android Surface 函数在主机测试中使用会立即失败的桩，不模拟屏幕输出。
 因此这些测试不代表真机画面渲染、音频输出、长时间音画同步和 Android 5 运行验证。
 

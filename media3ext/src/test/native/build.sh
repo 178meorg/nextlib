@@ -5,32 +5,35 @@ out="$root/build/host"
 mkdir -p "$out"
 jdk=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
 # Test against the same FFmpeg release as Android, not the host's potentially incompatible version.
-if [[ ! -f "$out/ffmpeg/.complete" ]]; then
-  if [[ ! -d "$out/ffmpeg-6.0" ]]; then
-    curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-6.0.tar.gz -o "$out/ffmpeg.tar.gz"
+version=$(sed -n 's/^FFMPEG_VERSION=//p' "$root/ffmpeg/setup.sh")
+: "${version:?Missing Android FFmpeg version}"
+prefix="$out/install-$version"
+if [[ ! -f "$prefix/.complete" ]]; then
+  if [[ ! -d "$out/ffmpeg-$version" ]]; then
+    curl -fL --retry 3 "https://ffmpeg.org/releases/ffmpeg-$version.tar.gz" -o "$out/ffmpeg.tar.gz"
     tar -xzf "$out/ffmpeg.tar.gz" -C "$out"
   fi
   (
-    cd "$out/ffmpeg-6.0"
-    ./configure --prefix="$out/ffmpeg" --disable-everything --disable-autodetect \
+    cd "$out/ffmpeg-$version"
+    ./configure --prefix="$prefix" --disable-everything --disable-autodetect \
       --disable-asm --enable-shared --disable-static --disable-programs --disable-doc \
-      --disable-avdevice --disable-avfilter --disable-postproc --disable-network \
+      --disable-avdevice --disable-avfilter --disable-network \
       --enable-demuxer=rm --enable-protocol=file --enable-parsers \
       --enable-decoder=rv10,rv20,rv30,rv40,cook,sipr,ra_144,ra_288,atrac3,aac,ac3,mp3 \
-      --extra-ldflags="-Wl,-rpath,$out/ffmpeg/lib"
+      --extra-ldflags="-Wl,-rpath,$prefix/lib"
     make -j8
     make install
-    touch "$out/ffmpeg/.complete"
+    touch "$prefix/.complete"
   )
 fi
 c++ -std=c++17 -fPIC -shared -Wall -Wextra -Wno-unused-parameter \
-  -I"$jdk/include" -I"$jdk/include/linux" -I"$out/ffmpeg/include" \
+  -I"$jdk/include" -I"$jdk/include/linux" -I"$prefix/include" \
   -I"$root/media3ext/src/test/native" \
   "$root/media3ext/src/main/cpp/ffextractor.cpp" \
   "$root/media3ext/src/main/cpp/ffmain.cpp" \
   "$root/media3ext/src/main/cpp/ffcommon.cpp" \
   "$root/media3ext/src/main/cpp/ffaudio.cpp" \
   "$root/media3ext/src/main/cpp/ffvideo.cpp" \
-  -L"$out/ffmpeg/lib" -Wl,-rpath,"$out/ffmpeg/lib" \
+  -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" \
   -lavformat -lavcodec -lavutil -lswscale -lswresample \
   -o "$out/libnextlib_demux_test.so"

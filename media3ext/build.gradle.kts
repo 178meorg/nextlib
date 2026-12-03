@@ -44,6 +44,12 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addStaticSourceDirectory(rootProject.file("ffmpeg/output/licenses").absolutePath)
+    }
+}
+
 // Gradle task to setup ffmpeg
 val ffmpegSetup by tasks.registering(Exec::class) {
     workingDir = file("../ffmpeg")
@@ -54,7 +60,11 @@ val ffmpegSetup by tasks.registering(Exec::class) {
     commandLine("bash", "setup.sh")
 }
 
-tasks.preBuild.dependsOn(ffmpegSetup)
+tasks.configureEach {
+    if (name == "preBuild" || name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
+        dependsOn(ffmpegSetup)
+    }
+}
 
 android.testOptions.unitTests.isIncludeAndroidResources = true
 
