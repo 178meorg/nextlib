@@ -26,6 +26,14 @@ android {
         }
     }
 
+    val media3Version = libs.versions.androidxMedia3.get()
+    val media3CompatDir = if (media3Version.startsWith("1.8.")) "src/media3_1_8/java" else "src/media3_1_10/java"
+    sourceSets {
+        getByName("main") {
+            java.srcDir(media3CompatDir)
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
