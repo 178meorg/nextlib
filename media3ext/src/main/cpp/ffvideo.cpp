@@ -74,6 +74,10 @@ struct JniContext {
 
     AVCodecContext *codecContext{};
     SwsContext *swsContext{};
+    // Converts decoded frames that are not 8-bit 4:2:0 planar into AV_PIX_FMT_YUV420P
+    // before they are handed to Media3 (the output buffer layout assumes 4:2:0).
+    SwsContext *convertContext{};
+    AVFrame *convertFrame{};
 
     ANativeWindow *native_window = nullptr;
     jobject surface = nullptr;
@@ -170,6 +174,8 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
     AVCodecContext *context = jniContext->codecContext;
     if (context) {
         sws_freeContext(jniContext->swsContext);
+        sws_freeContext(jniContext->convertContext);
+        av_frame_free(&jniContext->convertFrame);
         releaseContext(context);
         delete jniContext;
     }
@@ -204,10 +210,14 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
         jniContext->native_window_width = displayed_width;
         jniContext->native_window_height = displayed_height;
 
-        // Initializing swsContext with AV_PIX_FMT_YUV420P, which is equivalent to YV12.
-        // The only difference is the order of the u and v planes.
+        // ffmpegReceiveFrame always stores AV_PIX_FMT_YUV420P data in the output buffer
+        // (non-4:2:0 frames are converted there), so the source format here is always
+        // YUV420P regardless of the decoder's pix_fmt. YUV420P is equivalent to YV12;
+        // the only difference is the order of the u and v planes.
+        sws_freeContext(jniContext->swsContext);
+        jniContext->swsContext = nullptr;
         SwsContext *swsContext = sws_getContext(displayed_width, displayed_height,
-                                                jniContext->codecContext->pix_fmt,
+                                                AV_PIX_FMT_YUV420P,
                                                 displayed_width, displayed_height,
                                                 AV_PIX_FMT_YUV420P,
                                                 SWS_BILINEAR, nullptr, nullptr, nullptr);
@@ -361,35 +371,78 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
     }
 
     // success
+    // The output buffer layout (Y plane + two half-height chroma planes) only fits 8-bit
+    // 4:2:0 planar data. Convert any other format (4:2:2, 4:4:4, high bit depth, ...) to
+    // YUV420P while the original AVFrame is still valid, using its real format/data/linesize.
+    AVFrame *src = frame;
+    if (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P) {
+        jniContext->convertContext = sws_getCachedContext(
+                jniContext->convertContext,
+                frame->width, frame->height, (AVPixelFormat) frame->format,
+                frame->width, frame->height, AV_PIX_FMT_YUV420P,
+                SWS_BILINEAR, nullptr, nullptr, nullptr);
+        if (!jniContext->convertContext) {
+            LOGE("Failed to allocate convert context for pix_fmt %d.", frame->format);
+            av_frame_free(&frame);
+            return VIDEO_DECODER_ERROR_OTHER;
+        }
+        AVFrame *dst = jniContext->convertFrame;
+        if (!dst || dst->width != frame->width || dst->height != frame->height) {
+            av_frame_free(&jniContext->convertFrame);
+            dst = av_frame_alloc();
+            if (!dst) {
+                av_frame_free(&frame);
+                return VIDEO_DECODER_ERROR_OTHER;
+            }
+            dst->format = AV_PIX_FMT_YUV420P;
+            dst->width = frame->width;
+            dst->height = frame->height;
+            if (av_frame_get_buffer(dst, 0) < 0) {
+                LOGE("Failed to allocate convert frame buffer.");
+                av_frame_free(&dst);
+                av_frame_free(&frame);
+                return VIDEO_DECODER_ERROR_OTHER;
+            }
+            jniContext->convertFrame = dst;
+        }
+        sws_scale(jniContext->convertContext,
+                  frame->data, frame->linesize, 0, frame->height,
+                  dst->data, dst->linesize);
+        dst->pts = frame->pts;
+        src = dst;
+    }
+
     // init time and mode
     env->CallVoidMethod(output_buffer, jniContext->init_method, frame->pts, output_mode, nullptr);
 
     // init data
     const jboolean init_result = env->CallBooleanMethod(
             output_buffer, jniContext->init_for_yuv_frame_method,
-            frame->width,
-            frame->height,
-            frame->linesize[0], frame->linesize[1],
+            src->width,
+            src->height,
+            src->linesize[0], src->linesize[1],
             0);
     if (env->ExceptionCheck()) {
         // Exception is thrown in Java when returning from the native call.
+        av_frame_free(&frame);
         return VIDEO_DECODER_ERROR_OTHER;
     }
     if (!init_result) {
+        av_frame_free(&frame);
         return VIDEO_DECODER_ERROR_OTHER;
     }
 
     jobject data_object = env->GetObjectField(output_buffer, jniContext->data_field);
     auto *data = reinterpret_cast<jbyte *>(env->GetDirectBufferAddress(data_object));
-    const int32_t uvHeight = (frame->height + 1) / 2;
-    const uint64_t yLength = frame->linesize[0] * frame->height;
-    const uint64_t uvLength = frame->linesize[1] * uvHeight;
+    const int32_t uvHeight = (src->height + 1) / 2;
+    const uint64_t yLength = (uint64_t) src->linesize[0] * src->height;
+    const uint64_t uvLength = (uint64_t) src->linesize[1] * uvHeight;
 
     // TODO: Support rotate YUV data
 
-    memcpy(data, frame->data[0], yLength);
-    memcpy(data + yLength, frame->data[1], uvLength);
-    memcpy(data + yLength + uvLength, frame->data[2], uvLength);
+    memcpy(data, src->data[0], yLength);
+    memcpy(data + yLength, src->data[1], uvLength);
+    memcpy(data + yLength + uvLength, src->data[2], uvLength);
 
     av_frame_free(&frame);
 
