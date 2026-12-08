@@ -86,7 +86,7 @@ final class FfmpegVideoDecoder extends
                 System.arraycopy(pps, 0, extraData, sps.length, pps.length);
                 return extraData;
             }
-            case MimeTypes.VIDEO_H265 -> {
+            case MimeTypes.VIDEO_H265, MimeTypes.VIDEO_VC1, "video/x-ms-wmv3" -> {
                 return initializationData.get(0);
             }
             default -> {
