@@ -39,9 +39,18 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
         ffcommon.cpp
         ffaudio.cpp
         ffvideo.cpp
-        fftext.cpp)
+        fftext.cpp
+        ffdovi.cpp)
 
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
+# Dolby Vision RPU parser (Rust dolby_vision crate), built by dovi/build.sh.
+set(dovi_lib ${CMAKE_SOURCE_DIR}/../../../../dovi/output/lib/${ANDROID_ABI}/liblzc_dovi.a)
+if (NOT EXISTS ${dovi_lib})
+    message(FATAL_ERROR "Build libdovi first: dovi/build.sh")
+endif ()
+add_library(lzc_dovi STATIC IMPORTED)
+set_target_properties(lzc_dovi PROPERTIES IMPORTED_LOCATION ${dovi_lib})
+
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,liblzc_dovi.a")
 
 target_link_libraries(${CMAKE_PROJECT_NAME}
         # List libraries link to the target library
@@ -49,4 +58,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         android
         jnigraphics
         z
+        lzc_dovi
+        dl
+        m
         ${ffmpeg_libs_names})

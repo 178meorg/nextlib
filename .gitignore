@@ -14,3 +14,6 @@ ffmpeg/output
 ffmpeg/sources
 
 .kotlin/
+
+dovi/target
+dovi/output

@@ -31,6 +31,7 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDir(media3CompatDir)
+            assets.srcDir(rootProject.file("dovi/licenses"))
         }
     }
 
@@ -68,9 +69,15 @@ val ffmpegSetup by tasks.registering(Exec::class) {
     commandLine("bash", "setup.sh")
 }
 
+// Builds the Dolby Vision RPU parser static libraries (requires rustup; see dovi/rust-toolchain.toml).
+val doviSetup by tasks.registering(Exec::class) {
+    workingDir = file("../dovi")
+    commandLine("bash", "build.sh")
+}
+
 tasks.configureEach {
     if (name == "preBuild" || name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
-        dependsOn(ffmpegSetup)
+        dependsOn(ffmpegSetup, doviSetup)
     }
 }
 
