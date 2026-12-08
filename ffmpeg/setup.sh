@@ -28,7 +28,7 @@ MBEDTLS_DIR=$SOURCES_DIR/mbedtls-$MBEDTLS_VERSION
 # Configuration
 ANDROID_ABIS="${ANDROID_ABIS:-x86 x86_64 armeabi-v7a arm64-v8a}"
 ANDROID_PLATFORM=21
-ENABLED_DECODERS="vorbis opus flac alac pcm_mulaw pcm_alaw pcm_dvd wmav2 mp2 mp3 amrnb amrwb aac ac3 eac3 dca mlp truehd h264 hevc mpeg1video mpeg2video mpegvideo mpeg4 wmv2 vp8 vp9 libvpx_vp8 libvpx_vp9 libdav1d rv10 rv20 rv30 rv40 cook sipr ra_144 ra_288 atrac3 pgssub dvdsub dvbsub"
+ENABLED_DECODERS="vorbis opus flac alac pcm_mulaw pcm_alaw pcm_dvd wmav2 mp2 mp3 amrnb amrwb aac ac3 eac3 dca mlp truehd h264 hevc mpeg1video mpeg2video mpegvideo mpeg4 wmv2 wmv3 vc1 vp8 vp9 libvpx_vp8 libvpx_vp9 libdav1d rv10 rv20 rv30 rv40 cook sipr ra_144 ra_288 atrac3 pgssub dvdsub dvbsub"
 JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || sysctl -n hw.physicalcpu 2>/dev/null || echo 8)}
 
 # Gradle supplies ANDROID_SDK_HOME / ANDROID_NDK_HOME / ANDROID_CMAKE_VERSION; standalone callers may use ANDROID_HOME.

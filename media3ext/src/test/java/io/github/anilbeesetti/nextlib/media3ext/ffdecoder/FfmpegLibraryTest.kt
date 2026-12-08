@@ -16,6 +16,8 @@ class FfmpegLibraryTest {
         assertEquals("mpeg1video", FfmpegLibrary.getCodecName(MimeTypes.VIDEO_MPEG))
         assertEquals("mpeg4", FfmpegLibrary.getCodecName(MimeTypes.VIDEO_MP4V))
         assertEquals("wmv2", FfmpegLibrary.getCodecName("video/x-ms-wmv2"))
+        assertEquals("wmv3", FfmpegLibrary.getCodecName("video/x-ms-wmv3"))
+        assertEquals("vc1", FfmpegLibrary.getCodecName(MimeTypes.VIDEO_VC1))
         assertEquals("wmav2", FfmpegLibrary.getCodecName("audio/x-ms-wmav2"))
         assertEquals("pcm_dvd", FfmpegLibrary.getCodecName("audio/x-pcm-dvd"))
     }

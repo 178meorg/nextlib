@@ -135,6 +135,8 @@ public final class FfmpegLibrary {
       case MimeTypes.VIDEO_MPEG -> "mpeg1video";
       case MimeTypes.VIDEO_MP4V -> "mpeg4";
       case "video/x-ms-wmv2" -> "wmv2";
+      case "video/x-ms-wmv3" -> "wmv3";
+      case MimeTypes.VIDEO_VC1 -> "vc1";
       case MimeTypes.VIDEO_MPEG2 -> "mpeg2video";
       case MimeTypes.VIDEO_VP8 -> "libvpx";
       case MimeTypes.VIDEO_VP9 -> "libvpx-vp9";
