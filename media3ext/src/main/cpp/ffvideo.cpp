@@ -5,6 +5,7 @@
 #include <android/native_window_jni.h>
 #include <algorithm>
 #include "ffcommon.h"
+#include "ffdovi_sw.h"
 
 extern "C" {
 #ifdef __cplusplus
@@ -375,17 +376,9 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
     // 4:2:0 planar data. Convert any other format (4:2:2, 4:4:4, high bit depth, ...) to
     // YUV420P while the original AVFrame is still valid, using its real format/data/linesize.
     AVFrame *src = frame;
-    if (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P) {
-        jniContext->convertContext = sws_getCachedContext(
-                jniContext->convertContext,
-                frame->width, frame->height, (AVPixelFormat) frame->format,
-                frame->width, frame->height, AV_PIX_FMT_YUV420P,
-                SWS_BILINEAR, nullptr, nullptr, nullptr);
-        if (!jniContext->convertContext) {
-            LOGE("Failed to allocate convert context for pix_fmt %d.", frame->format);
-            av_frame_free(&frame);
-            return VIDEO_DECODER_ERROR_OTHER;
-        }
+    const AVDOVIMetadata *dovi = nullptr;
+    const bool isDoviP5 = ffdovi::isProfile5Frame(frame, &dovi);
+    if (isDoviP5 || (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P)) {
         AVFrame *dst = jniContext->convertFrame;
         if (!dst || dst->width != frame->width || dst->height != frame->height) {
             av_frame_free(&jniContext->convertFrame);
@@ -405,9 +398,23 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegVideoDecoder_ffmpe
             }
             jniContext->convertFrame = dst;
         }
-        sws_scale(jniContext->convertContext,
-                  frame->data, frame->linesize, 0, frame->height,
-                  dst->data, dst->linesize);
+        if (isDoviP5) {
+            ffdovi::convertProfile5ToYuv420p(frame, dovi, dst);
+        } else {
+            jniContext->convertContext = sws_getCachedContext(
+                    jniContext->convertContext,
+                    frame->width, frame->height, (AVPixelFormat) frame->format,
+                    frame->width, frame->height, AV_PIX_FMT_YUV420P,
+                    SWS_BILINEAR, nullptr, nullptr, nullptr);
+            if (!jniContext->convertContext) {
+                LOGE("Failed to allocate convert context for pix_fmt %d.", frame->format);
+                av_frame_free(&frame);
+                return VIDEO_DECODER_ERROR_OTHER;
+            }
+            sws_scale(jniContext->convertContext,
+                      frame->data, frame->linesize, 0, frame->height,
+                      dst->data, dst->linesize);
+        }
         dst->pts = frame->pts;
         src = dst;
     }
