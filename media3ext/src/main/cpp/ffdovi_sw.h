@@ -283,10 +283,26 @@ inline void convertProfile5ToYuv420p(const AVFrame *src, const AVDOVIMetadata *d
                     float g20 = std::max(lms2rgb[1][0] * l + lms2rgb[1][1] * m + lms2rgb[1][2] * s, 0.0f);
                     float b20 = std::max(lms2rgb[2][0] * l + lms2rgb[2][1] * m + lms2rgb[2][2] * s, 0.0f);
 
+                    // Follow jellyfin-ffmpeg vf_tonemapx.c: desaturate > 2x SDR white, then
+                    // tone-map by max(r, g, b) so saturated highlights never overexpose.
+                    float rHdr = r20 * kSdrScale;
+                    float gHdr = g20 * kSdrScale;
+                    float bHdr = b20 * kSdrScale;
+                    const float luma20 = 0.2627f * rHdr + 0.6780f * gHdr + 0.0593f * bHdr;
+                    if (luma20 > 2.0f) {
+                        const float overbright = (luma20 - 2.0f) / luma20;
+                        rHdr += (luma20 - rHdr) * overbright;
+                        gHdr += (luma20 - gHdr) * overbright;
+                        bHdr += (luma20 - bHdr) * overbright;
+                    }
+                    r20 = rHdr / kSdrScale;
+                    g20 = gHdr / kSdrScale;
+                    b20 = bHdr / kSdrScale;
+
                     if (doToneMap) {
-                        const float lum = 0.2627f * r20 + 0.6780f * g20 + 0.0593f * b20;
-                        if (lum > 1e-7f) {
-                            const float e = linearToPqExact(lum);
+                        const float peak = std::max(r20, std::max(g20, b20));
+                        if (peak > 1e-7f) {
+                            const float e = linearToPqExact(peak);
                             const float e1 = clamp01((e - lb) / (lw - lb));
                             float e2 = e1;
                             if (e1 > ks) {
@@ -297,7 +313,7 @@ inline void convertProfile5ToYuv420p(const AVFrame *src, const AVDOVIMetadata *d
                                      (t3 - 2.0f * t2 + t) * (1.0f - ks) +
                                      (-2.0f * t3 + 3.0f * t2) * maxLum;
                             }
-                            const float scale = luts.lookupPqToLinear(e2 * (lw - lb) + lb) / lum;
+                            const float scale = luts.lookupPqToLinear(e2 * (lw - lb) + lb) / peak;
                             r20 *= scale;
                             g20 *= scale;
                             b20 *= scale;
